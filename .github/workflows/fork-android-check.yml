@@ -1,0 +1,43 @@
+name: Fork Android check
+
+# Temporary: runs the documented Android checks on a GitHub-hosted runner. Not part of the PR.
+on:
+  push:
+    branches: [ci/android-auto-custom-covers-check]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-ci-gradle
+        with:
+          cache-scope: fork-android-check
+          persist-configuration-cache: 'false'
+      - name: ktlint
+        id: ktlint
+        if: always()
+        run: ./gradlew :androidApp:ktlintCheck --no-daemon
+      - name: Assemble debug APK
+        id: assemble
+        if: always()
+        run: ./gradlew :androidApp:assembleStandardDebug --no-daemon "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8"
+      - name: Android unit tests
+        if: always() && steps.assemble.outcome == 'success'
+        run: ./gradlew :androidApp:testStandardDebugUnitTest :shared:testAndroidHostTest --continue --no-daemon "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8"
+      - name: Android lint
+        if: always() && steps.assemble.outcome == 'success'
+        run: ./gradlew :androidApp:lintStandardDebug --no-daemon "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && steps.assemble.outcome == 'success'
+        with:
+          name: metrolist-debug-apk
+          path: androidApp/build/outputs/apk/standard/debug/*.apk
+          retention-days: 7
