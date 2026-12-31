@@ -5,8 +5,11 @@ import com.metrolist.shared.model.SearchFilter
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.ui.statistics.StatisticsArtistPhotos
+import com.metrolist.shared.youtube.playback.PlaybackNetworkState
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ArtistPhotoProbe {
@@ -14,6 +17,15 @@ class ArtistPhotoProbe {
     fun loadsPhotos() =
         runBlocking {
             val photos = StatisticsArtistPhotos()
+            val offline = HistoryArtistStatistic("Radiohead", 1, 1, "cover", "UCr_iyUANcn9OX_yy9piYoLw", 1)
+            PlaybackNetworkStateStore.publish(PlaybackNetworkState(scope = "", connected = false))
+            photos.load(offline)
+            assertEquals("cover", photos.applyTo(listOf(offline)).single().thumbnailUrl)
+            PlaybackNetworkStateStore.publish(PlaybackNetworkState(scope = "", connected = true))
+            photos.load(offline)
+            val retried = photos.applyTo(listOf(offline)).single().thumbnailUrl
+            println("PROBE retry after offline=$retried")
+            assertTrue(retried != "cover")
             var replaced = 0
             val names = listOf("Djavan", "Arijit Singh", "Ben&Ben", "Radiohead", "Aimyon", "SB19")
             for (name in names) {
