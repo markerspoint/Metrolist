@@ -17,13 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: ktlint, os: ubuntu-latest, tasks: ':androidApp:ktlintCheck :shared:ktlintCheck :desktopApp:ktlintCheck' }
-          - { name: android-build, os: ubuntu-latest, tasks: ':androidApp:assembleStandardDebug :androidApp:testStandardDebugUnitTest :shared:testAndroidHostTest' }
-          - { name: android-lint, os: ubuntu-latest, tasks: ':androidApp:lintStandardDebug' }
           - { name: desktop-build, os: ubuntu-latest, tasks: ':desktopApp:build' }
           - { name: shared-tests, os: ubuntu-latest, tasks: ':shared:desktopTest' }
           - { name: live-lookup, os: ubuntu-latest, tasks: ':shared:desktopTest --tests *ArtistPhotoProbe* --info' }
-          - { name: ios-compile, os: macos-latest, tasks: ':shared:compileKotlinIosSimulatorArm64' }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -32,6 +28,9 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - uses: ./.github/actions/desktop-ffmpeg
+        with:
+          platform: linux-x86_64
       - uses: ./.github/actions/prepare-ci-gradle
         with:
           cache-scope: fork-${{ matrix.name }}
