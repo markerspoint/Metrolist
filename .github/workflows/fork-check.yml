@@ -1,0 +1,60 @@
+name: Fork check
+
+# Temporary: runs the documented checks on GitHub-hosted runners. Not part of the PR.
+on:
+  push:
+    branches: [ci/lyrics-speed-check]
+
+permissions:
+  contents: read
+
+env:
+  ARGS: --no-daemon --continue "-Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8"
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ktlint, os: ubuntu-latest, tasks: ':androidApp:ktlintCheck :shared:ktlintCheck :desktopApp:ktlintCheck' }
+          - { name: android-build, os: ubuntu-latest, tasks: ':androidApp:assembleStandardDebug :androidApp:testStandardDebugUnitTest :shared:testAndroidHostTest' }
+          - { name: android-lint, os: ubuntu-latest, tasks: ':androidApp:lintStandardDebug' }
+          - { name: ios-compile, os: macos-latest, tasks: ':shared:compileKotlinIosSimulatorArm64' }
+          - { name: desktop-build, os: ubuntu-latest, tasks: ':desktopApp:build' }
+          - { name: shared-tests, os: ubuntu-latest, tasks: ':shared:desktopTest' }
+          - { name: probe, os: ubuntu-latest, tasks: ':shared:desktopTest --tests *LyricsSpeedProbe* --info' }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-ffmpeg
+        if: contains(fromJSON('["desktop-build","shared-tests","probe","ktlint"]'), matrix.name)
+        with:
+          platform: linux-x86_64
+      - uses: ./.github/actions/prepare-ci-gradle
+        with:
+          cache-scope: fork-${{ matrix.name }}
+          persist-configuration-cache: 'false'
+      - name: Add the probe
+        if: matrix.name == 'probe'
+        run: cp .github/probe/LyricsSpeedProbe.kt shared/src/desktopTest/kotlin/com/metrolist/shared/db/LyricsSpeedProbe.kt
+      - run: ./gradlew ${{ matrix.tasks }} ${{ env.ARGS }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && matrix.name == 'android-build'
+        with:
+          name: metrolist-lyrics-speed-apk
+          path: androidApp/build/outputs/apk/standard/debug/*.apk
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && matrix.name == 'probe'
+        with:
+          name: speed-editor
+          path: |
+            shared/build/probe/*.png
+            shared/schemas/com.metrolist.shared.db.MusicDatabase/74.json
+          retention-days: 7
