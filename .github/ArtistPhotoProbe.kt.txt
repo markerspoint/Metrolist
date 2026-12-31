@@ -1,0 +1,41 @@
+package com.metrolist.shared
+
+import com.metrolist.shared.db.HistoryArtistStatistic
+import com.metrolist.shared.model.SearchFilter
+import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.state.GlobalYouTubeRepository
+import com.metrolist.shared.ui.statistics.StatisticsArtistPhotos
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+class ArtistPhotoProbe {
+    @Test
+    fun loadsPhotos() =
+        runBlocking {
+            val photos = StatisticsArtistPhotos()
+            var replaced = 0
+            val names = listOf("Djavan", "Arijit Singh", "Ben&Ben", "Radiohead", "Aimyon", "SB19")
+            for (name in names) {
+                val song =
+                    GlobalYouTubeRepository.instance
+                        .searchFiltered(name, SearchFilter.SONG)
+                        .items
+                        .filterIsInstance<SongItem>()
+                        .firstOrNull { it.artists.firstOrNull()?.id != null }
+                val credit = song?.artists?.first()
+                println("PROBE $name song=${song?.title} credit=${credit?.name} id=${credit?.id} creditPhoto=${credit?.thumbnail}")
+                if (credit == null) continue
+                for (id in listOf(credit.id, null)) {
+                    val stat = HistoryArtistStatistic(credit.name, 1, 1, song.thumbnail, id, 1)
+                    photos.load(stat)
+                    val after = photos.applyTo(listOf(stat)).single().thumbnailUrl
+                    println("PROBE   id=$id before=${stat.thumbnailUrl}")
+                    println("PROBE   id=$id after =$after")
+                    if (after != stat.thumbnailUrl) replaced++
+                }
+            }
+            println("PROBE replaced=$replaced of ${names.size * 2}")
+            assertTrue(replaced >= names.size)
+        }
+}
